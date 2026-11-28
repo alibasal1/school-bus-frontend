@@ -5,3 +5,4 @@ dist/
 .vercel/
 .DS_Store
 taste-data/
+run-whole-app/logs/

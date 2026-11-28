@@ -1,0 +1,72 @@
+# Ahmed's backend and worker, built from his repo as it is
+# (../../school-bus-ahmedservice, cloned next to this repo), running on the ONE
+# Floci that run-all.sh starts (container floci-floci-1, network floci_default,
+# reachable as "floci"). His own docker-compose.yml also starts a Floci, so it
+# is not used here.
+#
+# No secrets in this file. The seed account values come from environment
+# variables that run-all.sh reads from school-bus-ahmedservice/.env
+# (SEED_ADMIN_PASSWORD and the others). The defaults below are placeholders.
+name: ahmed-backend
+
+x-common-env: &common
+  NODE_ENV: production
+  CORS_ORIGINS: http://localhost:3000,http://localhost:5173
+  FLOCI_ENDPOINT: http://floci:4566
+  AWS_ENDPOINT_URL: http://floci:4566
+  AWS_REGION: us-east-1
+  # Floci accepts these dummy keys. Never put real AWS keys here.
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+  SQS_QUEUE_NAME: bus-tracker-notifications-queue
+  CLOUDWATCH_LOG_GROUP: /school-bus-tracker/backend
+  ENABLE_NOTIFICATION_WORKER: "true"
+
+services:
+  backend:
+    build: ../../school-bus-ahmedservice
+    image: school-bus-tracker-backend:demo
+    container_name: school-bus-tracker-api
+    expose:
+      - "3000"
+    environment:
+      <<: *common
+      PORT: 3000
+      CLOUDWATCH_LOG_STREAM: audit
+      CACHE_TTL_MS: 60000
+      CACHE_URL: redis://floci:6379
+      API_BACKEND_URL: http://backend:3000
+      API_GATEWAY_INVOKE_ENDPOINT: http://localhost:4566
+      ECS_DESIRED_COUNT: "0"
+      SEED_SAMPLE_DATA: "true"
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Demo Administrator}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@example.test}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_SUPERVISOR_NAME: ${SEED_SUPERVISOR_NAME:-Demo Supervisor}
+      SEED_SUPERVISOR_EMAIL: ${SEED_SUPERVISOR_EMAIL:-supervisor@example.test}
+      SEED_SUPERVISOR_PASSWORD: ${SEED_SUPERVISOR_PASSWORD:-}
+      SEED_PARENT_NAME: ${SEED_PARENT_NAME:-Demo Parent}
+      SEED_PARENT_EMAIL: ${SEED_PARENT_EMAIL:-parent@example.test}
+      SEED_PARENT_PASSWORD: ${SEED_PARENT_PASSWORD:-}
+    networks: [floci]
+    restart: "no"
+
+  worker:
+    image: school-bus-tracker-backend:demo
+    container_name: school-bus-tracker-worker
+    command: ["node", "worker.js"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      <<: *common
+      CLOUDWATCH_LOG_STREAM: worker
+    networks: [floci]
+    restart: "no"
+    healthcheck:
+      disable: true
+
+networks:
+  floci:
+    name: floci_default
+    external: true
